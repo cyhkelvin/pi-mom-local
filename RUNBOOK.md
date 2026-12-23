@@ -154,7 +154,7 @@ watchdog（launchd 或 systemd timer，每 5 分鐘）會自動處理這種情�
 模型還在嗎：
 
 ```bash
-ollama list | grep "$(grep '^LLM_MODEL=' config/agent.env | cut -d= -f2)"
+bin/model.sh list ollama   # ★ 是目前設定的模型；不在 ollama 裡會警告
 ollama ps          # 有沒有載入、是不是 100% GPU
 ```
 
@@ -181,13 +181,12 @@ wc -c ~/.pi-mom-local/channels/<頻道ID>/last_prompt.jsonl
 | 模型主機的實際 context | ollama：`ollama show <模型>` 的 `num_ctx` |
 | pi 以為的 context | `config/hosts/<host>.json` 的 `contextWindow` |
 
-ollama 加大的做法：
+ollama 加大的做法：用**新的名字**重建一份，`num_ctx` 和 `contextWindow` 會一起設好（同名的模型已經存在時，`pull` 不會重建它）：
 
 ```bash
-printf 'FROM gemma4:latest\nPARAMETER num_ctx 32768\n' | ollama create gemma4-32k -f -
+bin/model.sh pull qwen3.5:4b --ctx 65536 --id qwen3.5-64k
+bin/model.sh use qwen3.5-64k
 ```
-
-然後把 `config/hosts/ollama.json` 的 `contextWindow` 改成同一個數字，`config/agent.env` 的 `LLM_MODEL` 改成 `gemma4-32k`，重啟。
 
 > 參考數字：一次 48,745 bytes 的 prompt 配上 4096 的 `num_ctx`，就會出現「agent 堅稱自己沒有工具」和「回覆消失」這兩個症狀。
 
@@ -304,7 +303,7 @@ nvidia-smi                                      # 誰佔著 GPU
 | 回「產圖功能沒有啟用」 | `IMAGE_ENABLED` 不是 1 | 改 `config/agent.env` 後重啟 |
 | 失敗：「找不到 sd-server」 | 還沒編譯，或 `IMAGE_SD_SERVER_BIN` 路徑錯 | 見 [編譯 sd-server](packages/image-router/README.md#編譯-sd-server) |
 | 失敗：「VRAM 不足」 | 有別的程式佔著顯示卡（另一個 ollama 模型、遊戲、殘留的 sd-server） | `nvidia-smi` 看是誰；`ollama ps`；`bin/stop.sh` 會清殘留的 sd-server |
-| 失敗：「產圖模型載入失敗」 | 模型檔壞了或格式不對（例如 city96 版的 GGUF 只能給 ComfyUI 用） | `bin/image-setup.sh` 重新比對 sha256；看 sd-server.log |
+| 失敗：「產圖模型載入失敗」 | 模型檔壞了或格式不對（例如 city96 版的 GGUF 只能給 ComfyUI 用） | `bin/model.sh list llamacpp` 看設定的檔案在不在、在用的是哪一組；`bin/image-setup.sh` 重新比對 sha256；看 sd-server.log |
 | 失敗：CUDA out of memory | 解析度太大 | 降到 768×1024 以下；確認 `IMAGE_RESIDENT_MODE=ram` |
 | 失敗：全白、全黑、單色圖 | VAE 或模型精度問題 | 換 VAE 檔；確認用的是 Klein（不是 Klein Base） |
 | bot 一直回「正在產圖」但沒進度 | 卡住 | 觸發者回 `stop`；10 秒沒反應會強制 kill。逾時上限是 max(預估 × 3, 180 秒) |

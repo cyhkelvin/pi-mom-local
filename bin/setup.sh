@@ -73,10 +73,10 @@ if [ "$HOST" = "ollama" ] && command -v ollama >/dev/null; then
 		if [ -z "$BASE" ]; then
 			echo "⚠ 找不到模型 $LLM_MODEL。要建立一個 context 加大的衍生模型，請執行："
 			echo "    OLLAMA_BASE_MODEL=<你的基底模型> bin/setup.sh"
-			echo "  例如：OLLAMA_BASE_MODEL=gemma4:latest bin/setup.sh"
+			echo "  例如：OLLAMA_BASE_MODEL=qwen3.5:4b bin/setup.sh"
 		else
 			info "從 $BASE 建立 $LLM_MODEL（num_ctx=$NUM_CTX）"
-			printf 'FROM %s\nPARAMETER num_ctx %s\n' "$BASE" "$NUM_CTX" | ollama create "$LLM_MODEL" -f -
+			printf 'FROM %s\nPARAMETER num_ctx %s\n' "$BASE" "$NUM_CTX" | ollama create "$LLM_MODEL" -f /dev/stdin   # 新版 ollama 不認 "-f -"
 			ok "已建立 $LLM_MODEL"
 			echo "  提醒：config/hosts/ollama.json 的 contextWindow 要與 num_ctx 一致，目前是 $NUM_CTX"
 		fi

@@ -31,11 +31,11 @@
 
 ### 1. 準備本地模型
 
-以 **ollama** 為例（其他主機見「換一種模型主機」）：
+以 **ollama** 為例（其他主機見「換模型或模型主機」）：
 
 ```bash
 ollama serve                      # 或開 Ollama.app
-ollama pull gemma4:latest         # 換成你要用的模型
+ollama pull qwen3.5:4b            # 預設模型；之後換模型用 bin/model.sh
 ```
 
 > ⚠️ **這一步做錯，agent 會表現得像壞掉一樣。**
@@ -47,13 +47,13 @@ ollama pull gemma4:latest         # 換成你要用的模型
 ```bash
 git clone git@github.com:cyhkelvin/pi-mom-local.git
 cd pi-mom-local
-OLLAMA_BASE_MODEL=gemma4:latest bin/setup.sh
+OLLAMA_BASE_MODEL=qwen3.5:4b bin/setup.sh
 ```
 
 `setup.sh` 會依序做這些事，可以重複執行，做過的會跳過：
 1. 檢查 node 和 docker。
 2. 建立 `config/agent.env`。
-3. 用 `num_ctx 32768` 建立衍生模型 `gemma4-32k`。
+3. 用 `num_ctx 32768` 建立衍生模型 `qwen3.5-32k`。
 4. 安裝依賴並編譯 runtime。
 
 ### 3. 設定 Slack
@@ -217,6 +217,8 @@ bin/status.sh         # 現在是什麼情況（排查第一步），含 sd-serv
 bin/start.sh          # 啟動
 bin/stop.sh           # 停止（也會收掉 sd-server）
 bin/probe.sh          # 直接測模型會不會呼叫工具（繞過 mom 與 Slack）
+bin/model.sh          # 列出模型（對話、產圖），切換、下載、移除對話模型（見「換模型或模型主機」）
+bin/model-bench.sh    # 用固定題目比較對話模型（見「換模型或模型主機」）
 bin/backup.sh         # 備份對話
 bin/rotate-logs.sh    # 日誌容量控管
 bin/check-upstream.sh # 上游有沒有更新
@@ -228,7 +230,31 @@ bin/image-setup.sh    # 本機產圖：下載模型、檢查 sd-server
 
 ---
 
-## 換一種模型主機
+## 換模型或模型主機
+
+### 換模型（以 ollama 為例）
+
+預設模型是 `qwen3.5-32k`。換模型用 `bin/model.sh`：
+
+```bash
+bin/model.sh                       # 列出全部模型：對話模型（ollama）和產圖模型（sd-server）；★ 是目前在用的
+bin/model.sh list ollama           # 只列對話模型：標出 bot 能不能用、會不會看圖
+bin/model.sh list llamacpp         # 只列產圖模型：llama.cpp 系的 sd-server 用的檔案，依模型組列出、標出用途
+bin/model.sh pull gemma4:latest    # 下載，建立 32k context 的 gemma4-32k，加進 config/hosts/ollama.json
+bin/model-bench.sh --stop-bot --models gemma4-32k,qwen3.5-32k   # 先比較再換
+bin/model.sh use gemma4-32k        # 切換並重啟 bot；只打開頭也行：bin/model.sh use gemma
+bin/model.sh rm gemma4-32k gemma4  # 從 ollama 刪除（正在用的不能刪）
+```
+
+- **`pull`** 會讀 `ollama show` 的能力：會看圖（vision）就設 `"input": ["text", "image"]`，沒設的話使用者上傳的圖片不會送給模型，模型只會收到「(image omitted)」；不支援工具呼叫（tools）時會警告，bot 的搜尋、寫檔、產圖都需要它。id 預設是「模型名-32k」，可以用 `--id`、`--ctx`、`--name` 改。加完不會自動切換。
+- **`use`** 改 `config/agent.env` 的 `LLM_MODEL`（其他行不動），把舊模型從顯示卡卸下，再重啟 bot（systemd 或 launchd）。bot 是直接用 `bin/start.sh` 跑的，要自己 Ctrl-C 再啟動。`--no-restart` 只改設定。重啟後第一則訊息要等模型載入，大約 20–60 秒。
+- **`list llamacpp`**（也可以打 `sd`、`image`）列出 `~/.pi-mom-local/models/image/` 底下每一組產圖模型（例如 `flux2`、`flux3`），★ 是 `IMAGE_MODEL_DIR` 指到的那組，並標出每個檔案的用途（擴散模型、文字編碼器、VAE、LoRA）。設定的檔案不存在時會警告。產圖模型用 `bin/image-setup.sh` 下載，換組要改 `config/agent.env` 的 `IMAGE_*` 再重啟。
+- **`rm`** 只刪 ollama 裡的模型，`config/hosts/ollama.json` 的設定留著，之後 `pull` 回來就能用。要打完整名稱。
+- **比較：** `bin/model-bench.sh` 用 bot 真正的 system prompt 和工具跑固定題目（查資料、寫檔、產圖、看圖、拒絕不當要求、工具出錯時會不會亂編…），自動評分，並量速度和顯示卡記憶體。說明見 [docs/model-bench.md](docs/model-bench.md)。
+
+在 RTX 2060 6GB 上測過的模型和結果，見 [docs/model-bench.md 的「實測結果」](docs/model-bench.md#實測結果)。
+
+### 換模型主機
 
 `config/hosts/` 每個 JSON 就是一種主機，`config/agent.env` 裡的 `HOST=` 決定用哪個。
 
@@ -294,6 +320,7 @@ bin/image-setup.sh    # 本機產圖：下載模型、檢查 sd-server
 - **[packages/image-router/README.md](packages/image-router/README.md)：** 產圖模組的介面、流程、檔案導讀、設定、**本機怎麼測模型**、編譯 sd-server。
 - **[runtimes/mom/README.md](runtimes/mom/README.md)：** Slack runtime 的訊息流程、指令攔截順序、檔案地圖、測試。
 - **[runtimes/mom/docs/clear-commands.md](runtimes/mom/docs/clear-commands.md)：** 清除指令的設計。
+- **[docs/model-bench.md](docs/model-bench.md)：** 對話模型的測試：題目、評分、怎麼加新模型，以及實測結果。
 
 ---
 

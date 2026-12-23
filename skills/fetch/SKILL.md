@@ -1,6 +1,9 @@
 ---
 name: fetch
-description: **已改成內建工具：直接呼叫名為 `fetch` 的工具即可，參數是 url。**這個目錄裡的腳本是那個工具的實作，你不需要自己用 bash 執行它。功能：讀取網址並回傳純文字，上限 12000 bytes，不處理 PDF／圖片／需要登入的頁面。回答時要附上來源網址。
+description: "**已改成內建工具：直接呼叫名為 `fetch` 的工具即可，參數是 url。**這個目錄裡的腳本是那個工具的實作，你不需要自己用 bash 執行它。功能：讀取網址並回傳純文字，上限 12000 bytes，不處理 PDF／圖片／需要登入的頁面。回答時要附上來源網址。"
+# 這個 skill 是內建工具 search／fetch 的實作，不列進 system prompt（否則模型會看到同名的 skill 和工具）。
+# description 一定要加引號：以 ** 開頭的字串在 YAML 裡是語法錯誤，pi 會安靜地跳過整個 skill。
+disable-model-invocation: true
 ---
 
 # fetch

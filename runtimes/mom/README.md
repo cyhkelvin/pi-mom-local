@@ -81,6 +81,7 @@ flowchart TD
 | `src/sandbox.ts` | 工具在 host 或 docker 容器裡執行 |
 | `src/mrkdwn.ts`、`src/time.ts`、`src/turn-hint.ts`、`src/log.ts` | 格式、時間戳、提醒、log |
 | `src/tools/` | `read`、`bash`、`edit`、`write`、`attach`、`search`、`fetch`、`generate_image`（只在 `IMAGE_ENABLED=1` 時註冊） |
+| `src/bench/` | 對話模型的測試（`bin/model-bench.sh`）：用 `agent.ts` 的 `buildSystemPrompt` 和 `createMomTools` 跑固定題目、評分。bot 執行時不會用到，見 [docs/model-bench.md](../../docs/model-bench.md) |
 | `docs/clear-commands.md` | 清除指令的設計 |
 | `docs/*.md`（其他） | 上游留下的英文文件（events、sandbox、artifacts-server 等），描述的是上游版本 |
 
@@ -95,10 +96,13 @@ npm test          # 先建置（含 packages/*），再跑 test/*.test.ts 和 te
 | --- | --- |
 | `clear.test.mjs`、`clear-slack.test.mjs` | 清除指令解析、範圍、截斷、補同步、Slack 刪除順序和錯誤容忍 |
 | `slack-image.test.mjs` | 挑圖片附檔、用 bot token 下載、本機圖 |
+| `attachments.test.mjs` | 使用者傳的圖片附給模型（主機路徑檢查、容器路徑給模型） |
 | `context-sync.test.mjs`、`compaction-guard.test.mjs`、`mrkdwn.test.mjs` | 補同步、空摘要、格式轉換 |
+| `prompt-skills.test.mjs` | `skills/` 每一個都能被 pi 載入（YAML 錯誤會讓 skill 安靜地消失）；系統提示的工具清單和註冊的工具一致 |
+| `bench.test.mjs` | 模型測試的評分（每題的好、壞答案、逐條檢查、共同規則）、測試資料，以及對假模型主機跑完整流程（含工作記憶、pass^k 報表） |
 | `events.test.ts` | 上游的測試，需要 vitest；目前沒有安裝，會失敗 |
 
-產圖本身的測試在 `packages/image-router`（`npm test`，用假的 sd-server，不需要 GPU）。要在真的 GPU 上測，見[套件的本機測試](../../packages/image-router/README.md#本機測試)。
+產圖本身的測試在 `packages/image-router`（`npm test`，用假的 sd-server，不需要 GPU）。要在真的 GPU 上測，見[套件的本機測試](../../packages/image-router/README.md#本機測試)。要測對話模型本身（會不會用工具、速度、顯示卡記憶體），用 `bin/model-bench.sh`，見 [docs/model-bench.md](../../docs/model-bench.md)。
 
 repo 根目錄的 `tests/*.sh` 是 shell 層的測試（watchdog、Socket Mode 健康度、skills）。
 

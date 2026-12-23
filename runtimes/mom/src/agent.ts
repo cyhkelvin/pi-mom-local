@@ -1,5 +1,6 @@
 import { Agent, type AgentEvent } from "@mariozechner/pi-agent-core";
-import { getModel, type Api, type ImageContent, type Model } from "@mariozechner/pi-ai";
+import { getModel, type Api, type Model } from "@mariozechner/pi-ai";
+import { splitAttachments } from "./attachments.js";
 import {
 	AgentSession,
 	AuthStorage,
@@ -57,18 +58,6 @@ function resolveModelsJsonPath(): string {
 	return join(process.cwd(), "models.json");
 }
 
-const IMAGE_MIME_TYPES: Record<string, string> = {
-	jpg: "image/jpeg",
-	jpeg: "image/jpeg",
-	png: "image/png",
-	gif: "image/gif",
-	webp: "image/webp",
-};
-
-function getImageMimeType(filename: string): string | undefined {
-	return IMAGE_MIME_TYPES[filename.toLowerCase().split(".").pop() || ""];
-}
-
 function getMemory(channelDir: string): string {
 	const parts: string[] = [];
 
@@ -105,7 +94,7 @@ function getMemory(channelDir: string): string {
 	return parts.join("\n\n");
 }
 
-function loadMomSkills(channelDir: string, workspacePath: string): Skill[] {
+export function loadMomSkills(channelDir: string, workspacePath: string): Skill[] {
 	const skillMap = new Map<string, Skill>();
 
 	// channelDir is the host path (e.g., /Users/.../data/C0A34FL8PMH)
@@ -141,7 +130,7 @@ function loadMomSkills(channelDir: string, workspacePath: string): Skill[] {
 	return Array.from(skillMap.values());
 }
 
-function buildSystemPrompt(
+export function buildSystemPrompt(
 	workspacePath: string,
 	channelId: string,
 	memory: string,
@@ -344,16 +333,18 @@ For other requests (including adult nudity of fictional adults when the user exp
 - write: Create/overwrite files
 - edit: Surgical file edits
 - attach: Share files to Slack
+- search: Search the web (up to 5 results: title, URL, summary). Use it whenever you do not already know the answer.
+- fetch: Read a web page as plain text. Use it on a URL from search results or one the user gave you.
 ${process.env.IMAGE_ENABLED === "1" || process.env.IMAGE_ENABLED === "true" ? `- generate_image: Render an image locally (FLUX.2 Klein 4B). Call it when the user asks for a picture/photo/portrait/drawing. Write the prompt in detailed English. It returns at once with an ETA; the image is posted automatically when done, so don't attach it and don't say it's finished. While it renders nobody can chat (the GPU is busy). Users can also type \`!img <prompt> [--size 768x1024] [--steps 4] [--seed 42] [--lora|--lora2] [--nsfw]\` to render without you (--lora applies the user's own LoRA, --lora2 the 2nd one; \`!lora\` lists them). Only set nsfw when the user explicitly asks for nudity of fictional adults. Never set nsfw or add nudity/sexual content when anyone depicted is a minor, and never for real identifiable people. Ordinary non-sexual scenes with teenagers or children are fine.
 - If you receive a message starting with [IMAGE_JOB_FAILED], an image job failed: explain the reason and elapsed time briefly in the user's language and suggest one concrete fix. Do not retry automatically.
 ` : ""}
 Each tool requires a "label" parameter (shown to user).
 
 **Skills are not tools.** The names inside <available_skills> are documents,
-not callable functions. There is no tool named "search", "fetch", or after any
-other skill. Emitting a tool call with a skill's name always fails with
+not callable functions. Emitting a tool call with a skill's name fails with
 "Tool <name> not found". To use a skill, run its script with the bash tool —
-each skill's description states the exact command.
+each skill's description states the exact command. (search and fetch above are
+real tools, not skills: call them directly, never through bash.)
 
 **Never reinterpret a tool error as a result.** If a tool returns
 "Tool X not found", "not configured", "no API key", or any other setup error,
@@ -823,27 +814,12 @@ function createRunner(sandboxConfig: SandboxConfig, channelId: string, channelDi
 			const timestamp = formatMessageTimestamp(new Date());
 			let userMessage = `[${timestamp}] [${ctx.message.userName || "unknown"}]: ${ctx.message.text}`;
 
-			const imageAttachments: ImageContent[] = [];
-			const nonImagePaths: string[] = [];
-
-			for (const a of ctx.message.attachments || []) {
-				const fullPath = `${workspacePath}/${a.local}`;
-				const mimeType = getImageMimeType(a.local);
-
-				if (mimeType && existsSync(fullPath)) {
-					try {
-						imageAttachments.push({
-							type: "image",
-							mimeType,
-							data: readFileSync(fullPath).toString("base64"),
-						});
-					} catch {
-						nonImagePaths.push(fullPath);
-					}
-				} else {
-					nonImagePaths.push(fullPath);
-				}
-			}
+			// pi-mom-local: 檢查／讀檔用主機路徑，給模型的路徑文字用容器路徑（#47）
+			const { images: imageAttachments, otherPaths: nonImagePaths } = splitAttachments(
+				ctx.message.attachments || [],
+				join(channelDir, ".."),
+				workspacePath,
+			);
 
 			if (nonImagePaths.length > 0) {
 				userMessage += `\n\n<slack_attachments>\n${nonImagePaths.join("\n")}\n</slack_attachments>`;

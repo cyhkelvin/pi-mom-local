@@ -1,6 +1,9 @@
 ---
 name: search
-description: **已改成內建工具：直接呼叫名為 `search` 的工具即可，參數是 query。**這個目錄裡的腳本是那個工具的實作，你不需要自己用 bash 執行它。功能：關鍵字搜尋，最多回 5 筆標題／網址／摘要。它只給線索——要知道某一筆實際寫什麼，再呼叫 `fetch` 工具讀那個網址。一個面向查一次，不要把多個面向塞進同一次查詢。
+description: "**已改成內建工具：直接呼叫名為 `search` 的工具即可，參數是 query。**這個目錄裡的腳本是那個工具的實作，你不需要自己用 bash 執行它。功能：關鍵字搜尋，最多回 5 筆標題／網址／摘要。它只給線索——要知道某一筆實際寫什麼，再呼叫 `fetch` 工具讀那個網址。一個面向查一次，不要把多個面向塞進同一次查詢。"
+# 這個 skill 是內建工具 search／fetch 的實作，不列進 system prompt（否則模型會看到同名的 skill 和工具）。
+# description 一定要加引號：以 ** 開頭的字串在 YAML 裡是語法錯誤，pi 會安靜地跳過整個 skill。
+disable-model-invocation: true
 ---
 
 # search

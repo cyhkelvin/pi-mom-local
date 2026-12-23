@@ -127,7 +127,7 @@ pi 的 loop 很單純：呼叫模型 → 執行模型要求的 tool → 把結�
 | **沒有 model routing**：每一步都用同一個模型 | 簡單問答也用大模型，或反過來小模型處理不了複雜的 tool 呼叫 | `before_provider_request`／`model_select` 依任務換模型（pi-ai 支援同一段對話中途換模型）；可以和 image-router 的 GPU 輪替一起考慮 |
 | **context 管理只有壓縮成摘要** | 32k context 的本地模型很快就滿，壓縮又要佔 GPU 好幾分鐘 | `context` 在每次呼叫前裁掉舊的 tool 結果，只保留結論；限制補同步的訊息數 |
 | **記憶沒有修改紀錄**：`MEMORY.md` 由 agent 自己改 | 記憶被改壞時無法回溯，也不知道是哪一輪改的 | `agent_end` 時把 `MEMORY.md` 的差異寫進 log 或 git |
-| **沒有評估和回歸測試** | 換模型、改系統提示之後，不知道有沒有變差 | 訂閱事件保存完整軌跡；把 `bin/probe.sh` 和 RUNBOOK 的工具測試擴充成固定任務集，自動評分 |
+| **評估只有固定題目**：`bin/model-bench.sh` 用 24 題和模擬的工具結果評分（含參考 ShellBench 的安全、多條件題）（[docs/model-bench.md](model-bench.md)） | 真實對話更長、搜尋結果更雜，固定題目測不到；也沒有在每次改動時自動跑 | 訂閱事件保存真實對話的完整軌跡，挑出失敗的案例加進題目；在有 GPU 的機器上定期跑，分數下降就通知 |
 | **沒有 subagent**（pi 刻意不做） | 需要大量搜尋、讀很多檔案時，全部擠在同一個 context | 做成一個 tool，內部另開一個 pi `Agent` 跑子任務，只回傳摘要 |
 | **產圖結果不在 loop 裡** | agent 只從 `log.jsonl` 的一行紀錄知道產了什麼圖，看不到圖本身 | 產完時排一個事件，附上縮圖，讓 agent 可以描述或接著修改 |
 
@@ -183,6 +183,7 @@ stateDiagram-v2
 | `image-stats.json`、`sd-server.pid` | 預估時間統計、sd-server 的 pid | image-router |
 | `logs/` | `mom.log`、`sd-server.log`、`watchdog.log` | `bin/start.sh`、image-router |
 | `backup/` | `bin/backup.sh` 的產出 | — |
+| `bench/<時間>/` | `bin/model-bench.sh` 的報表和原始紀錄 | `bin/model-bench.sh` |
 
 ## 建置和測試
 
@@ -190,8 +191,9 @@ stateDiagram-v2
 | --- | --- | --- |
 | image-router | `cd packages/image-router && npm test` | 無（用假的 sd-server） |
 | mom | `cd runtimes/mom && npm test` | 無；會先建置套件 |
-| shell 腳本 | `bash tests/watchdog_test.sh`、`bash tests/socket_health_test.sh`、`bash tests/skills_test.sh` | skills 的測試需要 docker |
-| 真的 GPU 和模型 | 見 [image-router 的本機測試](../packages/image-router/README.md#本機測試) | GPU、模型、sd-server |
+| shell 腳本 | `bash tests/watchdog_test.sh`、`bash tests/socket_health_test.sh`、`bash tests/skills_test.sh`、`bash tests/model_test.sh` | skills 的測試需要 docker；model 的測試用假的 ollama，不碰真的 bot |
+| 真的 GPU 和產圖模型 | 見 [image-router 的本機測試](../packages/image-router/README.md#本機測試) | GPU、模型、sd-server |
+| 對話模型（評分、速度、VRAM） | `bin/model-bench.sh --stop-bot`，見 [model-bench.md](model-bench.md) | GPU、ollama、要測的模型 |
 
 `npm` 請用 11 以上：npm 10 的 `npm install` 會改寫 lock 檔（見 `bin/setup.sh`）。runtime 的 `build` 用 `npm ci`，不受影響。
 
